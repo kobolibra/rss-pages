@@ -23,11 +23,14 @@ jobs:
           S='https://www.citadelsecurities.com'
           M=S+'/news-and-insights/category/market-insights/'
           J='https://r.jina.ai/'
+          N=M.replace('category/','')
+          A='https://www.carlyle.com'
+          B='https://pitchbook.com'
           def run(u):
            try:
-            r=requests.get(u,timeout=24)
-            d=bs4.BeautifulSoup(r.content,'html.parser')
-            print('RESULT',u,r.status_code,r.url,'size',len(r.content),' '.join(d.stripped_strings)[:260],[(a.get('href'),a.get_text(strip=True)[:40]) for a in d.select('a[href]') if any(x in a['href'] for x in ['/reports/','/news-and-insights/','/global-insights/','/insights/'])][:6])
-           except Exception as e:print('RESULT',u,str(e))
-          with cf.ThreadPoolExecutor(6) as ex:list(ex.map(run,[C,P,M,M+'feed/',S+'/robots.txt',S+'/sitemap_index.xml',S+'/news-and-insights/',J+C,J+P,J+M,P+'/']))
+            r=requests.get(u,timeout=35)
+            t=r.text
+            print('RESULT '+str((u,r.status_code,len(t),t[:105], [l[:240] for l in t.splitlines() if '/news-and-insights/' in l and 'market-insights' not in l][:5] if u in [J+M,J+N] else '')))
+           except Exception as e:print('RESULT '+str(e))
+          with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,[N,N+'feed/',S+'/sitemap.xml',J+M,J+N,A+'/robots.txt',B+'/robots.txt',A+'/sitemap.xml',B+'/sitemap.xml',A+'/global-insights/',A+'/rss.xml',B+'/news/reports/rss',J+C+'/',J+P+'/',J+C.replace('https','http'),J+P.replace('https','http'),J+A+'/sitemap.xml',J+B+'/robots.txt']))
           PY
