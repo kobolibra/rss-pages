@@ -1,0 +1,33 @@
+name: Check public feeds
+on:
+  push:
+    branches: [verify-rss-sources]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: |
+          pip install -q requests beautifulsoup4 pyyaml feedparser
+          
+          python -u - <<'PY'
+          import requests,bs4,concurrent.futures as cf
+          C='https://www.carlyle.com/global-insights'
+          P='https://pitchbook.com/news/reports'
+          S='https://www.citadelsecurities.com'
+          M=S+'/news-and-insights/category/market-insights/'
+          J='https://r.jina.ai/'
+          def run(u):
+           try:
+            r=requests.get(u,timeout=24)
+            d=bs4.BeautifulSoup(r.content,'html.parser')
+            print('RESULT',u,r.status_code,r.url,'size',len(r.content),' '.join(d.stripped_strings)[:260],[(a.get('href'),a.get_text(strip=True)[:40]) for a in d.select('a[href]') if any(x in a['href'] for x in ['/reports/','/news-and-insights/','/global-insights/','/insights/'])][:6])
+           except Exception as e:print('RESULT',u,str(e))
+          with cf.ThreadPoolExecutor(6) as ex:list(ex.map(run,[C,P,M,M+'feed/',S+'/robots.txt',S+'/sitemap_index.xml',S+'/news-and-insights/',J+C,J+P,J+M,P+'/']))
+          PY
