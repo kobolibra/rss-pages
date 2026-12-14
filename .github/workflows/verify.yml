@@ -27,13 +27,17 @@ jobs:
           A='https://www.carlyle.com'
           B='https://pitchbook.com'
           import re
+          import gzip
           def run(u):
            try:
-            t=requests.get(u,timeout=55).text
-            ls=t.splitlines()
-            if u==J+M:t=t[t.rfind('Market Insights\n='):][:1900] if 'Market Insights\n=' in t else t[4500:6400]
-            if len(t)>100000:t='\n'.join([l[:210] for l in ls if 'insight' in l.lower()][:4]+ls[:6]+ls[-4:])
-            print('RESULT '+repr((u,t[:2000])))
+            r=requests.get(u,timeout=60)
+            t=(gzip.decompress(r.content).decode() if r.content.startswith(b'\x1f\x8b') else r.text)
+            if 'carlyle.com/sitemap' in u:t=str(sorted([(b,a) for a,b in re.findall(r'\]\((https://www.carlyle.com/(?:carlyle-compass|global-insights)/[^)]+)\)\s*(\d{4}-\d\d-\d\d)',t)],reverse=True)[:7])
+            elif 'whai' in u:t=t[:195]+t[4400:5100]
+            elif len(t)>30000:t=t[:520]+t[-300:]
+            print('RESULT '+repr((u,r.status_code,len(r.content),t[:990])))
            except Exception as e:print('RESULT '+str(e))
-          with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,[J+M,S+'/sitemap.xml',J+A+'/sitemap.xml',J+B+'/sitemap.xml',J+B+'/news',J+B+'/news/reports?','https://pitchbook.com/news/sitemap.xml',J+P+'?page=1',J+A]))
+          R=B+'/reports-sitemap-1.xml.gz'
+          W=S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/'
+          with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,[R,J+R,S+'/sitemap/post.xml',J+W,W,J+A+'/sitemap.xml',J+A+'/carlyle-compass/toy-story-what-macro-models-are-missing',J+P+'/2027-late-stage-outlook-who-replaces-spacex-and-anthropic']))
           PY
