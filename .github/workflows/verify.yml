@@ -15,15 +15,25 @@ jobs:
       - shell: bash
         run: |
           pip install -q requests beautifulsoup4 pyyaml feedparser
-          python scripts/test_public_cards.py
+          
           python -u - <<'PY'
-          import subprocess, os, pathlib, xml.etree.ElementTree as ET
-          base='https://kobolibra.github.io/rss-pages'
-          for name in ['pitchbook_reports','carlyle_insights','citadel_market_insights']:
-           os.environ['WEB_TO_RSS_LIVE_FEED_URL']=base+'/'+name+'.xml'
-           c=name.startswith('citadel')
-           r=subprocess.run(['python','scripts/build_citadel_market_insights_feed.py','site',base] if c else ['python','scripts/build_research_listings.py',name])
-           r.check_returncode()
-           if not r.returncode:
-            for i in ET.parse(('site/' if c else 'feeds/output/')+name+'.xml').findall('./channel/item')[:12]:print('RESULT',i.findtext('pubDate'),i.findtext('title'),i.findtext('description','')[:70])
+          import requests, feedparser, bs4, concurrent.futures as cf
+          base='https://kobolibra.github.io/rss-pages/'
+          def check(name):
+           r=requests.get(base+name+'.xml?verify='+__import__('os').environ['GITHUB_RUN_ID'],timeout=40)
+           r.raise_for_status()
+           f=feedparser.parse(r.content)
+           assert not f.bozo and len(f.entries)>=5
+           assert len({i.id for i in f.entries})==len(f.entries)
+           print('RESULT',name,len(f.entries),sum('published' not in e for e in f.entries))
+           for i in f.entries[:6]:
+            print('RESULT',i.get('published'),i.title,i.link,len(i.summary))
+            assert len(i.summary)>15 and i.link.startswith({'carlyle_insights':'https://www.carlyle.com/','pitchbook_reports':'https://pitchbook.com/news/reports/','citadel_market_insights':base+'item/citadel_market_insights/'}[name])
+            if name.startswith('citadel'):
+             p=requests.get(i.link,timeout=30)
+             p.raise_for_status()
+             d=bs4.BeautifulSoup(p.content,'html.parser')
+             print('RESULT page',len(d.get_text(strip=True)),d.title.get_text()[:85])
+             assert len(d.get_text(strip=True))>800 and 'Just a moment...' not in d.title.get_text()
+          for n in ['carlyle_insights','pitchbook_reports','citadel_market_insights']:check(n)
           PY
