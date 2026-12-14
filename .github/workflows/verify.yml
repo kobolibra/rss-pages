@@ -26,11 +26,14 @@ jobs:
           N=M.replace('category/','')
           A='https://www.carlyle.com'
           B='https://pitchbook.com'
+          import re
           def run(u):
            try:
-            r=requests.get(u,timeout=35)
-            t=r.text
-            print('RESULT '+str((u,r.status_code,len(t),t[:105], [l[:240] for l in t.splitlines() if '/news-and-insights/' in l and 'market-insights' not in l][:5] if u in [J+M,J+N] else '')))
+            t=requests.get(u,timeout=55).text
+            ls=t.splitlines()
+            if u==J+M:t=t[t.rfind('Market Insights\n='):][:1900] if 'Market Insights\n=' in t else t[4500:6400]
+            if len(t)>100000:t='\n'.join([l[:210] for l in ls if 'insight' in l.lower()][:4]+ls[:6]+ls[-4:])
+            print('RESULT '+repr((u,t[:2000])))
            except Exception as e:print('RESULT '+str(e))
-          with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,[N,N+'feed/',S+'/sitemap.xml',J+M,J+N,A+'/robots.txt',B+'/robots.txt',A+'/sitemap.xml',B+'/sitemap.xml',A+'/global-insights/',A+'/rss.xml',B+'/news/reports/rss',J+C+'/',J+P+'/',J+C.replace('https','http'),J+P.replace('https','http'),J+A+'/sitemap.xml',J+B+'/robots.txt']))
+          with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,[J+M,S+'/sitemap.xml',J+A+'/sitemap.xml',J+B+'/sitemap.xml',J+B+'/news',J+B+'/news/reports?','https://pitchbook.com/news/sitemap.xml',J+P+'?page=1',J+A]))
           PY
