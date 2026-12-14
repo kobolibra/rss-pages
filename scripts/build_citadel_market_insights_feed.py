@@ -405,7 +405,16 @@ def fetch_category_page_candidates() -> list[dict]:
 
 
 def fetch_sitemap_candidates() -> list[dict]:
-    xml_bytes = fetch_bytes(POST_SITEMAP_URL, timeout=30)
+    try:
+        xml_bytes = fetch_bytes(POST_SITEMAP_URL, timeout=30)
+    except requests.RequestException as exc:
+        print(f"Citadel sitemap: {exc}")
+        from public_markdown import versions
+        for text in versions(POST_SITEMAP_URL):
+            urls = re.findall(r"https://www\.citadelsecurities\.com/news-and-insights/(?:global-macro-strategy|macro-thoughts|global-market-intelligence)/[\w-]+/", text)
+            if urls:
+                return [{"url": u, "title": ""} for u in list(dict.fromkeys(urls))[:12]]
+        raise
     root = ET.fromstring(xml_bytes)
     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 
@@ -469,7 +478,18 @@ def parse_article(candidate: dict) -> dict | None:
         published_value = m.group(1).strip()
     if not published_value:
         published_value = candidate.get("rss_date") or candidate.get("lastmod") or None
+    visible = DATE_LINE_RE.search(source)
+    if visible:
+        try:
+            day = datetime.strptime(visible[0].strip(), "%B %d, %Y").replace(tzinfo=timezone.utc)
+            if parse_sort_datetime(published_value).date() != day.date():
+                published_value = day.isoformat()
+        except ValueError:
+            pass
     published_iso, rss_date = normalize_published_datetime(published_value)
+    if not published_iso:
+        print(f"Citadel missing publication date: {url}")
+        return None
 
     body = source.split("Markdown Content:", 1)[1].strip()
 
@@ -489,7 +509,7 @@ def parse_article(candidate: dict) -> dict | None:
     if not body:
         return None
 
-    plain = strip_markdown_links(body)
+    plain = strip_markdown_links(re.sub(r"!\[[^\]]*\]\([^)]+\)", "", body))
     if len(plain) < 280:
         return None
 
@@ -571,6 +591,13 @@ if __name__ == "__main__":
         seen_candidate_titles.add(article["title"].strip().lower())
         parsed_candidates.append(article)
 
+    if len(parsed_candidates) <= preserved_items:
+        raise ValueError("Citadel: no new body verified against the live listing")
+    print(f"Citadel: verified={len(parsed_candidates)-preserved_items} of {len(candidates)}")
+    for old in existing_items:
+        page = site_dir / "item" / FEED_NAME / old["slug"] / "index.html"
+        if old["slug"] not in seen_candidate_slugs and page.is_file():
+            parsed_candidates.append(dict(old, preserved_existing=True, sort_dt=parse_sort_datetime(old["rss_date"])))
     parsed_candidates.sort(key=lambda item: item["sort_dt"], reverse=True)
     selected_items = parsed_candidates[:MAX_ITEMS]
 

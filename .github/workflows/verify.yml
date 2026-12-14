@@ -15,26 +15,15 @@ jobs:
       - shell: bash
         run: |
           pip install -q requests beautifulsoup4 pyyaml feedparser
-          
+          python scripts/test_public_cards.py
           python -u - <<'PY'
-          import requests,bs4,concurrent.futures as cf
-          C='https://www.carlyle.com/global-insights'
-          P='https://pitchbook.com/news/reports'
-          S='https://www.citadelsecurities.com'
-          M=S+'/news-and-insights/category/market-insights/'
-          J='https://r.jina.ai/'
-          N=M.replace('category/','')
-          A='https://www.carlyle.com'
-          B='https://pitchbook.com'
-          import re
-          D='https://markdown.new/'
-          W=S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/'
-          def run(u):
-           try:
-            r=requests.get(u,timeout=48)
-            t=r.text
-            print("RESULT "+repr((u,len(t),[l[:100] for l in t.splitlines() if '2026' in l or 'whai' in l or 'Happened' in l][:4],t[:125])))
-           except Exception as e:print("RESULT "+str(e))
-          T=A+'/carlyle-compass/toy-story-what-macro-models-are-missing'
-          with cf.ThreadPoolExecutor(3) as ex:list(ex.map(run,[D+N+'?method=browser',D+M+'?method=browser',D+T,D+T+'?method=browser',J+T,D+S+'/news-and-insights/macro-thoughts/huang-out-to-dry/',J+S+'/news-and-insights/macro-thoughts/huang-out-to-dry/']))
+          import subprocess, os, pathlib, xml.etree.ElementTree as ET
+          base='https://kobolibra.github.io/rss-pages'
+          for name in ['pitchbook_reports','carlyle_insights','citadel_market_insights']:
+           os.environ['WEB_TO_RSS_LIVE_FEED_URL']=base+'/'+name+'.xml'
+           c=name.startswith('citadel')
+           r=subprocess.run(['python','scripts/build_citadel_market_insights_feed.py','site',base] if c else ['python','scripts/build_research_listings.py',name])
+           r.check_returncode()
+           if not r.returncode:
+            for i in ET.parse(('site/' if c else 'feeds/output/')+name+'.xml').findall('./channel/item')[:12]:print('RESULT',i.findtext('pubDate'),i.findtext('title'),i.findtext('description','')[:70])
           PY
