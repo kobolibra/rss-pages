@@ -30,14 +30,18 @@ jobs:
           import gzip
           def run(u):
            try:
-            r=requests.get(u,timeout=60)
-            t=(gzip.decompress(r.content).decode() if r.content.startswith(b'\x1f\x8b') else r.text)
-            if 'carlyle.com/sitemap' in u:t=str(sorted([(b,a) for a,b in re.findall(r'\]\((https://www.carlyle.com/(?:carlyle-compass|global-insights)/[^)]+)\)\s*(\d{4}-\d\d-\d\d)',t)],reverse=True)[:7])
-            elif 'whai' in u:t=t[:195]+t[4400:5100]
-            elif len(t)>30000:t=t[:520]+t[-300:]
-            print('RESULT '+repr((u,r.status_code,len(r.content),t[:990])))
+            r=requests.get(u,timeout=48,headers={'X-Cache-Tolerance':'86400'} if u.startswith(J) else {})
+            t=r.text
+            if 'connect.' in u or 'github.io' in u:
+             import feedparser
+             v=feedparser.parse(r.content)
+             t=str([(e.title,e.link,e.get('published'),len(e.get('summary',''))) for e in v.entries[:3]])
+            elif 'whai' in u:t=t[:700]
+            else:
+             links=list(dict.fromkeys(re.findall(r'https://(?:pitchbook.com/news/reports/|www.carlyle.com/(?:carlyle-compass|global-insights)/)[^ )\n"<>]+',t)))
+             t=t[:65]+str((len(links),links[:6]))
+            print('RESULT '+repr((u,r.status_code,len(r.content),t[:740])))
            except Exception as e:print('RESULT '+str(e))
-          R=B+'/reports-sitemap-1.xml.gz'
-          W=S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/'
-          with cf.ThreadPoolExecutor(5) as ex:list(ex.map(run,[R,J+R,S+'/sitemap/post.xml',J+W,W,J+A+'/sitemap.xml',J+A+'/carlyle-compass/toy-story-what-macro-models-are-missing',J+P+'/2027-late-stage-outlook-who-replaces-spacex-and-anthropic']))
+          L='https://kobolibra.github.io/rss-pages/'
+          with cf.ThreadPoolExecutor(4) as ex:list(ex.map(run,[L+i+'.xml' for i in ['carlyle_insights','pitchbook_reports','citadel_market_insights']]+['https://connect.citadelsecurities.com/feed',J+S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/',J+B+'/news',J+B,J+A,J+C,J+P,J+A+'/sitemap.xml',J+A+'/carlyle-compass',J+B+'/news/reports/2027-late-stage-outlook-who-replaces-spacex-and-anthropic']))
           PY
