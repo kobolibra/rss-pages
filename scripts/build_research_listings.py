@@ -44,7 +44,7 @@ def carlyle(text):
 
 def article_date(link):
     for page in versions(link):
-        m = re.search(rf'^[ \t]*({DATE})[ \t]*, page, re.M)
+        m = re.search(rf'^[ \t]*({DATE})[ \t]*$', page, re.M)
         if m and date(m[1]):
             return date(m[1])
     return ''
@@ -93,67 +93,6 @@ def build(name):
     print(f'{name}: {len(items)} verified cards, {sum(not published(i) for i in items)} undated')
     items.sort(key=published, reverse=True)
     items.extend(previous.values())
-    root = ET.Element('rss', version='2.0')
-    channel = ET.SubElement(root, 'channel')
-    for k, v in config['output']['channel'].items():
-        ET.SubElement(channel, k).text = v
-    channel.extend(items[:config['settings']['max_items']])
-    out = Path('feeds/output')
-    out.mkdir(parents=True, exist_ok=True)
-    ET.ElementTree(root).write(out / f'{name}.xml', encoding='utf-8', xml_declaration=True)
-
-
-if __name__ == '__main__':
-    build(sys.argv[1])
-, page, re.M)
-        if m and date(m[1]):
-            return date(m[1])
-    return ''
-
-
-def build(name):
-    config = yaml.safe_load(Path(f'feeds/{name}.yaml').read_text())
-    url = config['source']['url']
-    parser = carlyle if name == 'carlyle_insights' else pitchbook
-    rows = {}
-    for page in versions(url):
-        rows = {link: (title, desc, day) for link, title, desc, day in parser(page)}
-        if len(rows) >= 5:
-            break
-        print(f'{name}: rejected incomplete listing ({len(rows)} cards)')
-    else:
-        raise ValueError(f'{name}: no usable listing')
-
-    previous = {}
-    if live := os.getenv('WEB_TO_RSS_LIVE_FEED_URL'):
-        response = requests.get(live, timeout=30)
-        if response.status_code != 404:
-            response.raise_for_status()
-            previous = {it.findtext('link'): it for it in ET.fromstring(response.content).findall('./channel/item')}
-    items = []
-    for link, (title, desc, day) in rows.items():
-        old = previous.pop(link, None)
-        guid = hashlib.md5((title + link).encode()).hexdigest()
-        if old is not None:
-            guid = old.findtext('guid') or guid
-            day = old.findtext('pubDate') or day
-            desc = desc or old.findtext('description')
-        if not day and parser is carlyle:
-            day = article_date(link)
-        it = ET.Element('item')
-        for key, value in [('title', html.unescape(title.strip())), ('link', link),
-                           ('description', html.escape(html.unescape(desc or title))), ('pubDate', day)]:
-            if value:
-                ET.SubElement(it, key).text = value
-        ET.SubElement(it, 'guid', isPermaLink='false').text = guid
-        items.append(it)
-
-    def published(item):
-        return parsedate_to_datetime(item.findtext('pubDate')).timestamp() if item.findtext('pubDate') else 0
-
-    print(f'{name}: {len(items)} verified cards, {sum(not published(i) for i in items)} undated')
-    items.extend(previous.values())
-    items.sort(key=published, reverse=True)
     root = ET.Element('rss', version='2.0')
     channel = ET.SubElement(root, 'channel')
     for k, v in config['output']['channel'].items():
