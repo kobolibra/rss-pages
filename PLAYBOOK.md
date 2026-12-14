@@ -4,7 +4,7 @@ This is the maintenance playbook for this repo: how the pipeline fits together, 
 
 ## 1. Architecture
 
-Every scheduled run (`.github/workflows/update-rss.yml`, Mon–Sat 08:00 & 15:00 Beijing time, or manual `workflow_dispatch`) does, in order:
+Daily checks at 08:07, 13:37 and 19:17 Beijing time in `.github/workflows/update-rss.yml` skip the build only after a successful "Deploy to GitHub Pages" step today on main. Keep that step name in sync with the check. Failed history queries allow a refresh. Manual dispatch and pushes changing the workflow on main force a build. Keepalive is separate. Each build does, in order:
 
 1. **Checkout + install deps** (`requests pyyaml feedparser beautifulsoup4 playwright pypdf pymupdf`).
 2. **Prepare dirs**: clean `site/` and `feeds/output/`.

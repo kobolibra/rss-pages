@@ -28,7 +28,7 @@ publishes them to GitHub Pages via GitHub Actions.
 5. After deploy, your RSS files will be available under:
    `https://<user>.github.io/<repo>/`
 
-The workflow also runs on a schedule (Mon-Sat, 08:00 and 15:00 Beijing time).
+Daily Beijing time checks at 08:07, 13:37 and 19:17 run a refresh until a Pages deployment succeeds that calendar day. GitHub may delay or drop triggers. Manual runs and changes to update-rss.yml on main force a refresh. A successful check with a skipped build does not indicate a new deployment.
 
 ## Notes
 - Most feeds are rewritten to static local item pages under

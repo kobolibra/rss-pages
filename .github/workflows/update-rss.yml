@@ -2,17 +2,77 @@ name: Update RSS Feeds
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update-rss.yml']
   schedule:
-    # Beijing time Mon-Sat at 08:00 CST = 00:00 UTC
-    - cron: "0 0 * * MON-SAT"
+    # Daily Beijing time 08:07, 13:37 and 19:17. First successful deploy wins.
+    - cron: '7 0 * * *'
+    - cron: '37 5 * * *'
+    - cron: '17 11 * * *'
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+concurrency:
+  group: rss-pages-production
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      publish: ${{ steps.today.outputs.publish }}
+    steps:
+      - name: Check for a successful Pages deployment today
+        id: today
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          publish=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            midnight=$(TZ=Asia/Shanghai date -d 'today 00:00' +%s)
+            cutoff=$(date -u -d "@$midnight" +%FT%TZ)
+            since=$(date -u -d "@$((midnight - 86400))" +%FT%TZ)
+            api="repos/$GITHUB_REPOSITORY/actions"
+            deployed_today() {
+              local ids id steps
+              ids=$(gh api -X GET "$api/workflows/update-rss.yml/runs" \
+                -f branch=main -f status=completed -f "created=>=$since" -f per_page=100 \
+                --jq '.workflow_runs[].id') || return 2
+              for id in $ids; do
+                steps=$(gh api "$api/runs/$id/jobs" \
+                  --jq '.jobs[].steps[]? | select(.name=="Deploy to GitHub Pages" and .conclusion=="success") | .completed_at') || return 2
+                for stamp in $steps; do
+                  if [[ "$stamp" > "$cutoff" || "$stamp" == "$cutoff" ]]; then
+                    echo "Already deployed by run $id at $stamp" >> "$GITHUB_STEP_SUMMARY"
+                    return 0
+                  fi
+                done
+              done
+              return 1
+            }
+            if deployed_today; then
+              publish=false
+            elif [[ $? == 2 ]]; then
+              echo "::warning::Cannot verify deployment history. Proceeding with refresh."
+            fi
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Publish RSS: $publish ($GITHUB_EVENT_NAME)" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: check
+    if: needs.check.outputs.publish == 'true'
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
 
     steps:
