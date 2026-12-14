@@ -29,8 +29,8 @@ jobs:
           import re
           D='https://markdown.new/'
           W=S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/'
-          def run(u):
-           t=requests.get(u,timeout=50).text
-           print('RESULT '+u+' '+repr(t[-5500:] if u.endswith('/reports') else t[:18000]))
-          with cf.ThreadPoolExecutor(4) as ex:list(ex.map(run,[D+P,D+C,D+N,D+M,D+W,J+W,J+M,D+A+'/carlyle-compass/toy-story-what-macro-models-are-missing']))
+          t=requests.get(D+P,timeout=45).text
+          for i,l in enumerate(t.splitlines()):
+           if '/news/reports/' in l or 'December' in l or 'Learn more' in l:print('RESULT',i,l[-420:])
+          print("RESULT",repr(t[t.find('Apply Selected'):][:950]))
           PY
