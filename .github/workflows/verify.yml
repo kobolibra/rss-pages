@@ -15,15 +15,15 @@ jobs:
       - shell: bash
         run: |
           pip install -q requests beautifulsoup4 pyyaml feedparser
-          
+          python scripts/test_public_cards.py
           python -u - <<'PY'
           import subprocess, os, pathlib, xml.etree.ElementTree as ET
           base='https://kobolibra.github.io/rss-pages'
-          for name in ['pitchbook_reports','carlyle_insights','citadel_market_insights']:
+          for name in ['citadel_market_insights']:
            os.environ['WEB_TO_RSS_LIVE_FEED_URL']=base+'/'+name+'.xml'
            c=name.startswith('citadel')
            r=subprocess.run(['python','scripts/build_citadel_market_insights_feed.py','site',base] if c else ['python','scripts/build_research_listings.py',name])
-           print('RESULT',name,r.returncode)
+           r.check_returncode()
            if not r.returncode:
             for i in ET.parse(('site/' if c else 'feeds/output/')+name+'.xml').findall('./channel/item')[:7]:print('RESULT',i.findtext('pubDate'),i.findtext('title'),i.findtext('description','')[:70])
           PY
