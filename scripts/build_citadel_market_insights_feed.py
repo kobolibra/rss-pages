@@ -21,10 +21,12 @@ FEED_DESC = (
 SITE_BASE = "https://www.citadelsecurities.com"
 CATEGORY_FEED_URL = f"{SITE_BASE}/news-and-insights/category/market-insights/feed/"
 CATEGORY_PAGE_FALLBACKS = [
+    "https://r.jina.ai/https://www.citadelsecurities.com/news-and-insights/category/market-insights/",
+    "https://r.jina.ai/https://www.citadelsecurities.com/news-and-insights/market-insights/",
     "https://r.jina.ai/http://www.citadelsecurities.com/zh-hans/news-and-insights/category/%E5%B8%82%E5%9C%BA%E8%A7%82%E7%82%B9/",
     "https://r.jina.ai/http://www.citadelsecurities.com/news-and-insights/category/market-insights/",
 ]
-POST_SITEMAP_URL = f"{SITE_BASE}/post-sitemap.xml"
+POST_SITEMAP_URL = f"{SITE_BASE}/sitemap/post.xml"
 UA = "Mozilla/5.0 (compatible; GitHubActions-RSS-Mirror/1.0)"
 MAX_ITEMS = 20
 MAX_CANDIDATES = 40
@@ -44,8 +46,8 @@ CATEGORY_HEADING_RE = re.compile(r"^# Market Insights\s*$", re.M)
 CATEGORY_CARD_RE = re.compile(
     r"\[\]\((https?://www\.citadelsecurities\.com/news-and-insights/[^)]+/)\)\s*\n\n"
     r"!\[[^\]]*\]\([^\)]+\)\s*\n\n"
-    r"##\s+([^\n]+)\s*\n\n"
-    r"Series:\s*\[([^\]]+)\]\((https?://www\.citadelsecurities\.com/news-and-insights/series/[^)]+)\)",
+    r"#{2,3}\s+([^\n]+)\s*\n\n"
+    r"Series:\s*\[([^\]]+)\]\((https?://www\.citadelsecurities\.com/news-and-insights/(?:series/)?[^)]+)\)",
     re.S,
 )
 
@@ -347,15 +349,15 @@ def fetch_post_candidates() -> list[dict]:
 
         if items:
             return sorted(items, key=lambda item: parse_sort_datetime(item.get("rss_date")), reverse=True)
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"Citadel RSS: {exc}")
 
     try:
         items = fetch_category_page_candidates()
         if items:
             return items
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"Citadel category: {exc}")
 
     items = fetch_sitemap_candidates()
     if not items:
@@ -403,7 +405,16 @@ def fetch_category_page_candidates() -> list[dict]:
 
 
 def fetch_sitemap_candidates() -> list[dict]:
-    xml_bytes = fetch_bytes(POST_SITEMAP_URL, timeout=30)
+    try:
+        xml_bytes = fetch_bytes(POST_SITEMAP_URL, timeout=30)
+    except requests.RequestException as exc:
+        print(f"Citadel sitemap: {exc}")
+        from public_markdown import versions
+        for text in versions(POST_SITEMAP_URL):
+            urls = re.findall(r"https://www\.citadelsecurities\.com/news-and-insights/(?:global-macro-strategy|macro-thoughts|global-market-intelligence)/[\w-]+/", text)
+            if urls:
+                return [{"url": u, "title": ""} for u in list(dict.fromkeys(urls))[:12]]
+        raise
     root = ET.fromstring(xml_bytes)
     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 
@@ -414,6 +425,8 @@ def fetch_sitemap_candidates() -> list[dict]:
         lastmod = (node.findtext("sm:lastmod", default="", namespaces=ns) or node.findtext("lastmod") or "").strip()
         if not loc.startswith(f"{SITE_BASE}/news-and-insights/"):
             continue
+        if not re.search(r"/news-and-insights/(global-macro-strategy|macro-thoughts|global-market-intelligence)/[\w-]+/?$", loc):
+            continue
         path = urlparse(loc).path.rstrip("/")
         slug = path.split("/")[-1].strip()
         if not slug or slug in {"news-and-insights", "category", "series", "tag"}:
@@ -423,10 +436,10 @@ def fetch_sitemap_candidates() -> list[dict]:
         seen_urls.add(loc)
         items.append(
             {
-                "title": slug.replace("-", " ").title(),
+                "title": "",
                 "url": loc,
                 "lastmod": lastmod or None,
-                "rss_date": lastmod or None,
+                "rss_date": None,
             }
         )
 
@@ -441,10 +454,11 @@ def fetch_article_source(url: str) -> str | None:
             continue
         if looks_blocked(text):
             continue
-        if "Markdown Content:" not in text:
+        if len(text) < 900 or "Markdown Content:" not in text or "Title: Access denied" in text:
             continue
         return text
-    return None
+    from public_markdown import versions
+    return next((s for s in versions(url) if "Markdown Content:" in s), None)
 
 
 def parse_article(candidate: dict) -> dict | None:
@@ -463,8 +477,19 @@ def parse_article(candidate: dict) -> dict | None:
     if m:
         published_value = m.group(1).strip()
     if not published_value:
-        published_value = candidate.get("rss_date") or candidate.get("lastmod") or None
+        published_value = candidate.get("rss_date") or None
+    visible = DATE_LINE_RE.search(source)
+    if visible:
+        try:
+            day = datetime.strptime(visible[0].strip(), "%B %d, %Y").replace(tzinfo=timezone.utc)
+            if parse_sort_datetime(published_value).date() != day.date():
+                published_value = day.isoformat()
+        except ValueError:
+            pass
     published_iso, rss_date = normalize_published_datetime(published_value)
+    if not published_iso:
+        print(f"Citadel missing publication date: {url}")
+        return None
 
     body = source.split("Markdown Content:", 1)[1].strip()
 
@@ -475,11 +500,16 @@ def parse_article(candidate: dict) -> dict | None:
         title = cm.group(2).strip() or title
         body = body[cm.end():].strip()
 
+    heading = re.search(r'^# ' + re.escape(title) + r'\s*$', body, re.M | re.I)
+    if heading:
+        body = body[heading.end():]
+    elif body.startswith('---') or '[Skip to content]' in body:
+        return None
     body = cleanup_article_markdown(body, title)
     if not body:
         return None
 
-    plain = strip_markdown_links(body)
+    plain = strip_markdown_links(re.sub(r"!\[[^\]]*\]\([^)]+\)", "", body))
     if len(plain) < 280:
         return None
 
@@ -540,7 +570,7 @@ if __name__ == "__main__":
         article = parse_article(candidate)
         if not article:
             existing_item = existing_by_slug.get(source_slug)
-            if not existing_item:
+            if not existing_item or not (site_dir / "item" / FEED_NAME / source_slug / "index.html").exists():
                 continue
             article = existing_item.copy()
             article["title"] = candidate.get("title") or article.get("title") or source_slug.replace("-", " ").title()
@@ -561,6 +591,15 @@ if __name__ == "__main__":
         seen_candidate_titles.add(article["title"].strip().lower())
         parsed_candidates.append(article)
 
+    if len(parsed_candidates) <= preserved_items:
+        raise ValueError("Citadel: no new body verified against the live listing")
+    print(f"Citadel: verified={len(parsed_candidates)-preserved_items} of {len(candidates)}")
+    if len(parsed_candidates) < len(candidates):
+        print(f"::warning::Citadel: {len(candidates)-len(parsed_candidates)} candidates missing usable articles")
+    for old in existing_items:
+        page = site_dir / "item" / FEED_NAME / old["slug"] / "index.html"
+        if old["slug"] not in seen_candidate_slugs and page.is_file():
+            parsed_candidates.append(dict(old, preserved_existing=True, sort_dt=parse_sort_datetime(old["rss_date"])))
     parsed_candidates.sort(key=lambda item: item["sort_dt"], reverse=True)
     selected_items = parsed_candidates[:MAX_ITEMS]
 

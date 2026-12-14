@@ -24,6 +24,10 @@ def main() -> int:
     child_env = os.environ.copy()
     child_env["WEB_TO_RSS_LIVE_FEED_URL"] = f"{base_url}/{feed_name}.xml"
     proc = subprocess.run(command, text=True, env=child_env)
+    tracked = feed_name in {"carlyle_insights", "pitchbook_reports", "citadel_market_insights"}
+    if tracked and proc.returncode:
+        print(f"::warning::{feed_name}: first build failed, retrying once", flush=True)
+        proc = subprocess.run(command, text=True, env=child_env)
     if proc.returncode == 0:
         print(f"[build_with_live_fallback] build succeeded: {feed_name}")
         return 0
@@ -41,6 +45,15 @@ def main() -> int:
         print(f"[build_with_live_fallback] restore failed for {feed_name} with exit code {restore.returncode}", file=sys.stderr)
         return restore.returncode
 
+    if tracked:
+        from xml.etree import ElementTree
+        restored = ElementTree.parse(site_dir / f"{feed_name}.xml")
+        if not restored.findall("./channel/item"):
+            raise RuntimeError(f"{feed_name}: refusing empty fallback")
+        print(f"::warning::{feed_name}: restored previous version, no fresh build")
+        if summary := os.getenv("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a", encoding="utf-8") as out:
+                print(f"- **{feed_name}** — restored previous version after two failed attempts", file=out)
     return 0
 
 

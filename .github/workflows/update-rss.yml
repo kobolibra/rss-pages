@@ -89,6 +89,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests pyyaml feedparser beautifulsoup4 playwright pypdf pymupdf
 
+      - name: Check research card parsers
+        run: python scripts/test_public_cards.py
+
       - name: Prepare dirs
         run: |
           mkdir -p site feeds/output
@@ -113,9 +116,9 @@ jobs:
           python scripts/build_with_live_fallback.py "$BASE_URL" site blackrock_weekly_commentary 1 \
             python web_to_rss.py -c feeds/blackrock_weekly_commentary.yaml -f -o blackrock_weekly_commentary.xml
           python scripts/build_with_live_fallback.py "$BASE_URL" site carlyle_insights 1 \
-            python web_to_rss.py -c feeds/carlyle_insights.yaml -f -o carlyle_insights.xml
+            python scripts/build_research_listings.py carlyle_insights
           python scripts/build_with_live_fallback.py "$BASE_URL" site pitchbook_reports 1 \
-            python web_to_rss.py -c feeds/pitchbook_reports.yaml -f -o pitchbook_reports.xml
+            python scripts/build_research_listings.py pitchbook_reports
           python scripts/build_with_live_fallback.py "$BASE_URL" site yardeni_morning_briefing 1 \
             python web_to_rss.py -c feeds/yardeni_morning_briefing.yaml -f -o yardeni_morning_briefing.xml
           python scripts/build_with_live_fallback.py "$BASE_URL" site natixis_insights 1 \

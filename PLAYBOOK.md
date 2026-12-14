@@ -9,7 +9,9 @@ Daily checks at 08:07, 13:37 and 19:17 Beijing time in `.github/workflows/update
 1. **Checkout + install deps** (`requests pyyaml feedparser beautifulsoup4 playwright pypdf pymupdf`).
 2. **Prepare dirs**: clean `site/` and `feeds/output/`.
 3. **Mirror simple upstream feeds** — `scripts/mirror_feeds.py` copies feeds that need no transformation (pantheonmacro, trivium_finance_regs, barclays_weekly_insights raw mirror) straight into `site/`.
-4. **Generic web-to-RSS feeds** — `web_to_rss.py` (root) is a config-driven scraper. Each config-based feed (blackrock_weekly_commentary, carlyle_insights, pitchbook_reports, yardeni_morning_briefing, natixis_insights) has a YAML file in `feeds/`, and is invoked through `scripts/build_with_live_fallback.py` so a bad run falls back to the last published copy instead of wiping the feed.
+4. **Generic web-to-RSS feeds** — `web_to_rss.py` (root) is a config-driven scraper. Each config-based feed (blackrock_weekly_commentary, yardeni_morning_briefing, natixis_insights) has a YAML file in `feeds/`, and is invoked through `scripts/build_with_live_fallback.py` so a bad run falls back to the last published copy instead of wiping the feed.
+   - Carlyle and PitchBook use `scripts/build_research_listings.py` with channel metadata and limits from YAML. The legacy web_to_rss patterns are not used in production. Public listing Markdown is checked for valid article cards. Retain the source URL, historical GUID and date. Missing dates stay absent.
+   - Citadel uses the Market Insights category, then a series-filtered post sitemap. Verify the date and the local article body. A restored XML is not a successful source refresh. Check warnings and counts in the run log. Run `python scripts/test_public_cards.py` before changing parsers.
 5. **Copy generated XML into `site/`.**
 6. **Enrich / rewrite to local pages**:
    - `scripts/rewrite_local_item_feeds.py` turns items into local static reader pages (`/item/<feed>/<slug>/`) for the feeds above plus pantheonmacro and trivium_finance_regs.
@@ -24,7 +26,7 @@ Daily checks at 08:07, 13:37 and 19:17 Beijing time in `.github/workflows/update
 
 | File | Role |
 | --- | --- |
-| `web_to_rss.py` (root) | Generic YAML-config-driven web scraper → RSS. Drives blackrock/carlyle/pitchbook/yardeni/natixis. |
+| `web_to_rss.py` (root) | Generic YAML-config-driven web scraper → RSS. Drives blackrock/yardeni/natixis. |
 | `scripts/mirror_feeds.py` | Straight mirror of upstream feeds needing no transform (pantheonmacro, trivium_finance_regs, barclays raw). |
 | `scripts/build_with_live_fallback.py` | Wraps any builder command; on failure/bad output, restores the last published copy instead of wiping the feed. Use this wrapper for any new "must not break" builder. |
 | `scripts/rewrite_local_item_feeds.py` | Rewrites RSS items to local full-text (or summary-only) reader pages under `/item/<feed>/<slug>/`. `SOURCE_LINK_FEEDS = {carlyle_insights, pitchbook_reports, natixis_insights}`; `SUMMARY_LOCAL_FEEDS = {pantheonmacro, trivium_finance_regs, yardeni_morning_briefing}`. |
