@@ -71,6 +71,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     runs-on: ubuntu-latest
@@ -285,6 +286,26 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+      - name: Wait for Pages artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for delay in 5 5 10 15 20 30 45; do
+            sleep "$delay"
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+              --jq '.artifacts[] | select(.name == "github-pages" and .expired == false and .size_in_bytes > 0) | .id' \
+              | grep -Eq '^[0-9]+
+        uses: actions/deploy-pages@v4
+; then
+              echo "Pages artifact visible"
+              exit 0
+            fi
+          done
+          echo "::error::GitHub did not list the uploaded Pages artifact within 130 seconds"
+          exit 1
 
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v4
