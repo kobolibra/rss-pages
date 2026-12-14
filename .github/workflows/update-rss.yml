@@ -297,9 +297,7 @@ jobs:
             sleep "$delay"
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
               --jq '.artifacts[] | select(.name == "github-pages" and .expired == false and .size_in_bytes > 0) | .id' \
-              | grep -Eq '^[0-9]+
-        uses: actions/deploy-pages@v4
-; then
+              | grep -Eq '^[0-9]+$'; then
               echo "Pages artifact visible"
               exit 0
             fi
