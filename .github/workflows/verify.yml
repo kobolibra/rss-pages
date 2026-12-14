@@ -30,18 +30,18 @@ jobs:
           import gzip
           def run(u):
            try:
-            r=requests.get(u,timeout=48,headers={'X-Cache-Tolerance':'86400'} if u.startswith(J) else {})
+            r=requests.get(u,timeout=48,headers={} if u.startswith(J) else {})
             t=r.text
-            if 'connect.' in u or 'github.io' in u:
+            if 'news.google' in u or 'github.io' in u:
              import feedparser
              v=feedparser.parse(r.content)
              t=str([(e.title,e.link,e.get('published'),len(e.get('summary',''))) for e in v.entries[:3]])
-            elif 'whai' in u:t=t[:700]
+            elif 'whai' in u or 'citadelsecurities' in u:t=t[:540]+str([l[:135] for l in t.splitlines() if '2026' in l][:4])
             else:
              links=list(dict.fromkeys(re.findall(r'https://(?:pitchbook.com/news/reports/|www.carlyle.com/(?:carlyle-compass|global-insights)/)[^ )\n"<>]+',t)))
              t=t[:65]+str((len(links),links[:6]))
             print('RESULT '+repr((u,r.status_code,len(r.content),t[:740])))
            except Exception as e:print('RESULT '+str(e))
           L='https://kobolibra.github.io/rss-pages/'
-          with cf.ThreadPoolExecutor(4) as ex:list(ex.map(run,[L+i+'.xml' for i in ['carlyle_insights','pitchbook_reports','citadel_market_insights']]+['https://connect.citadelsecurities.com/feed',J+S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/',J+B+'/news',J+B,J+A,J+C,J+P,J+A+'/sitemap.xml',J+A+'/carlyle-compass',J+B+'/news/reports/2027-late-stage-outlook-who-replaces-spacex-and-anthropic']))
+          with cf.ThreadPoolExecutor(4) as ex:list(ex.map(run,['https://news.google.com/rss/search?q=site:'+s+'&hl=en-US&gl=US&ceid=US:en' for s in ['pitchbook.com/news/reports','carlyle.com/carlyle-compass','citadelsecurities.com/news-and-insights']]+[J+S+'/news-and-insights/global-macro-strategy/what-happened-and-whai/',J+B+'/news',J+A,J+C,J+P,J+A+'/sitemap.xml',J+A+'/carlyle-compass',J+B+'/news/reports/2027-late-stage-outlook-who-replaces-spacex-and-anthropic','https://markdown.new/'+P,'https://markdown.new/'+C,'https://markdown.new/'+M]))
           PY
