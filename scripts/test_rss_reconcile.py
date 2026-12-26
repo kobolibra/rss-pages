@@ -6,6 +6,7 @@ from xml.etree import ElementTree as ET
 from rss_reconcile import *
 from rss_gate import decide
 from rss_base import restore_tar
+from rss_guard import inventory, assert_same
 
 BASE="https://example.org/rss-pages"
 URL="https://www.citadelsecurities.com/news-and-insights/macro-thoughts/test-note/"
@@ -62,6 +63,14 @@ class Reconcile(unittest.TestCase):
         with tarfile.open(p,"w") as tf:
             i=tarfile.TarInfo("../bad");i.size=1;tf.addfile(i,io.BytesIO(b"x"))
         with self.assertRaises(ValueError):restore_tar(p,self.site,True)
+    def test_unrelated_files_guard(self):
+        (self.site/"index.html").write_text("production index")
+        before=inventory(self.site,[CITADEL])
+        (self.site/(CITADEL+".xml")).write_text("targeted change")
+        assert_same(before,inventory(self.site,[CITADEL]))
+        (self.site/(BARCLAYS+".xml")).write_text("unrelated change")
+        with self.assertRaises(RuntimeError):assert_same(before,inventory(self.site,[CITADEL]))
+        with self.assertRaises(RuntimeError):decide("push",True,"42","",{})
     def test_gate(self):
         good={"schema":1,"run_id":"42","sources":{f:{"state":"verified_unchanged"} for f in FEEDS}}
         self.assertEqual(decide("schedule",True,"42","1",good),("skip",[]))

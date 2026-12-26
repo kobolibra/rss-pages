@@ -90,6 +90,12 @@ jobs:
           fi
           python scripts/rss_base.py site "$BASE_URL" "$MODE" "$RUNNER_TEMP/rss-prior/artifact.tar"
 
+      - name: Fingerprint unrelated production files
+        if: needs.check.outputs.mode == 'retry'
+        run: |
+          read -r -a names <<< "$TRACKED_FEEDS"
+          python scripts/rss_guard.py snapshot site "$RUNNER_TEMP/rss-before.json" "${names[@]}"
+
       - name: Reconcile publisher editions
         id: reconcile
         run: |
@@ -287,6 +293,15 @@ jobs:
           </body>
           </html>
           EOF
+
+      - name: Verify release payload before uploading
+        run: |
+          set -euo pipefail
+          python scripts/validate_tracked.py site "$BASE_URL"
+          if [[ "$MODE" == retry ]]; then
+            read -r -a names <<< "$TRACKED_FEEDS"
+            python scripts/rss_guard.py verify site "$RUNNER_TEMP/rss-before.json" "${names[@]}"
+          fi
 
       - name: Configure Pages
         if: needs.check.outputs.mode == 'full' || steps.reconcile.outputs.changed == 'true'

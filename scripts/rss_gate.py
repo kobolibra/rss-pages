@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 FEEDS=("citadel_market_insights","barclays_weekly_insights")
 
 def decide(event, same_day, run_id, artifact, health):
+    if event=="push" and (not run_id or not artifact):
+        raise RuntimeError("No intact production artifact; refusing a full rebuild for a targeted release")
     if event=="workflow_dispatch" or not run_id or (event=="schedule" and not same_day):
         return "full", list(FEEDS)
     valid=(isinstance(health,dict) and health.get("schema")==1 and str(health.get("run_id"))==str(run_id)
