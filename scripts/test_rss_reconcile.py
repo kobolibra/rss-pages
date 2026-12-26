@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 from rss_reconcile import *
-from rss_gate import decide
+from rss_gate import decide, deployment
 from rss_base import restore_tar
 from rss_guard import inventory, assert_same
 
@@ -71,6 +71,14 @@ class Reconcile(unittest.TestCase):
         (self.site/(BARCLAYS+".xml")).write_text("unrelated change")
         with self.assertRaises(RuntimeError):assert_same(before,inventory(self.site,[CITADEL]))
         with self.assertRaises(RuntimeError):decide("push",True,"42","",{})
+    def test_scoped_deploy_cannot_replace_daily_full_refresh(self):
+        deploy={"name":"Deploy to GitHub Pages","conclusion":"success","completed_at":"2026-12-27T00:01:00Z"}
+        sources={"name":"Build WebToRSS feeds (per-feed fallback to live copy)","conclusion":"skipped"}
+        day,full=deployment([{"steps":[deploy,sources]}])
+        self.assertIsNotNone(day);self.assertFalse(full)
+        self.assertEqual(decide("schedule",full,"42","1",{})[0],"full")
+        self.assertTrue(deployment([{"steps":[deploy,dict(sources,conclusion="success")]}])[1])
+        self.assertEqual(deployment([{"steps":[dict(deploy,conclusion="skipped"),sources]}]),(None,False))
     def test_gate(self):
         good={"schema":1,"run_id":"42","sources":{f:{"state":"verified_unchanged"} for f in FEEDS}}
         self.assertEqual(decide("schedule",True,"42","1",good),("skip",[]))

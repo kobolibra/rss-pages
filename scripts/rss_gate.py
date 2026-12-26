@@ -24,6 +24,14 @@ def decide(event, same_day, run_id, artifact, health):
         return "skip", []
     return ("retry" if artifact else "full"), pending
 
+def deployment(jobs):
+    """A targeted Pages upload does not satisfy the independent daily full refresh."""
+    steps=[step for job in jobs for step in job.get("steps",[]) if step.get("conclusion")=="success"]
+    timestamps=[s["completed_at"] for s in steps if s["name"]=="Deploy to GitHub Pages"]
+    if not timestamps:return None,False
+    full=any(s["name"]=="Build WebToRSS feeds (per-feed fallback to live copy)" for s in steps)
+    return max(timestamps),full
+
 def api(path):
     return json.loads(subprocess.check_output(["gh","api",path],text=True,timeout=20))
 
@@ -37,13 +45,18 @@ def main():
     for run in runs:
         if not run["id"] or run["conclusion"]!="success":continue
         jobs=api(f"{path}/runs/{run['id']}/jobs")["jobs"]
-        stamps=[s["completed_at"] for j in jobs for s in j.get("steps",[]) if s["name"]=="Deploy to GitHub Pages" and s["conclusion"]=="success"]
-        if not stamps:continue
-        run_id=str(run["id"])
-        same_day=dt.datetime.fromisoformat(max(stamps).replace("Z","+00:00")).astimezone(ZoneInfo("Asia/Shanghai")).date()==day
-        artifacts=api(f"{path}/runs/{run_id}/artifacts")["artifacts"]
-        artifact=next((str(a["id"]) for a in artifacts if a["name"]=="github-pages" and not a["expired"] and a["size_in_bytes"]>0),"")
-        break
+        stamp,full=deployment(jobs)
+        if stamp is None:continue
+        if not run_id:
+            run_id=str(run["id"])
+            artifacts=api(f"{path}/runs/{run_id}/artifacts")["artifacts"]
+            artifact=next((str(a["id"]) for a in artifacts if a["name"]=="github-pages" and not a["expired"] and a["size_in_bytes"]>0),"")
+        # Keep latest complete artifact as patch base, independently find today's FULL deployment.
+        if dt.datetime.fromisoformat(stamp.replace("Z","+00:00")).astimezone(ZoneInfo("Asia/Shanghai")).date()!=day:
+            break
+        if full:
+            same_day=True
+            break
     if run_id:
         user,name=repo.split("/")
         try:
