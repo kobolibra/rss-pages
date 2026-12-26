@@ -1,0 +1,17 @@
+name: RSS reconciliation tests
+on:
+  pull_request:
+    paths: ['.github/workflows/update-rss.yml', '.github/workflows/reconcile-tests.yml', 'scripts/**', 'feeds/citadel_verified_publications.json']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 feedparser pyyaml
+      - run: python scripts/test_public_cards.py && python scripts/test_rss_reconcile.py
+

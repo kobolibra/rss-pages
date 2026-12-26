@@ -1,6 +1,6 @@
 import unittest
 from build_research_listings import pitchbook, carlyle
-from build_citadel_market_insights_feed import CATEGORY_CARD_RE
+from rss_reconcile import SOURCE
 
 
 class PublicCards(unittest.TestCase):
@@ -23,9 +23,9 @@ class PublicCards(unittest.TestCase):
 
     def test_citadel(self):
         root = 'https://www.citadelsecurities.com/news-and-insights/'
-        card = f'[]({root}macro-thoughts/note/)\n\n![Chart](https://example.org/chart)\n\n### New note\n\nSeries:\n\n[Macro Thoughts]({root}macro-thoughts/)'
-        self.assertEqual(CATEGORY_CARD_RE.search(card)[2], 'New note')
-        self.assertIsNone(CATEGORY_CARD_RE.search(card.replace('www.citadelsecurities.com', 'example.org')))
+        self.assertTrue(SOURCE.fullmatch(root+'macro-thoughts/note/'))
+        self.assertFalse(SOURCE.fullmatch(root+'category/market-insights/'))
+        self.assertFalse(SOURCE.fullmatch(root.replace('www.citadelsecurities.com','example.org')+'macro-thoughts/note/'))
 
 
 if __name__ == '__main__':
