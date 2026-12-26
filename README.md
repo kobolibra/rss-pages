@@ -52,3 +52,22 @@ Daily Beijing time checks at 08:07, 13:37 and 19:17 run a refresh until a Pages 
   items are pulled. `dbresearch_pro` is the actively built high-fidelity variant.
 - Each builder is incremental and falls back to the last-published live copy on
   failure, so a single bad run will not wipe a feed.
+
+
+### Publisher reconciliation (Barclays and Citadel)
+
+The public RSS URLs and GUIDs are unchanged. Barclays uses the dated edition on
+its official Weekly Global Economic Insights page. Citadel reads its official
+Market Insights RSS; publisher denials are not proxied. Verified releases can
+also be recorded in `feeds/citadel_verified_publications.json` (publisher URL,
+exact title, source date and an original factual summary). If full text cannot
+be verified, the reader page says **Source link only**. A source card may later
+be upgraded at the same URL. Existing full-text pages are never downgraded.
+
+`source-health.json` describes these two feeds, not the health of every publisher.
+The first daily run refreshes all feeds. A later slot skips only a verified
+successful deployment; when either tracked publisher was unavailable, it retries
+that feed on top of the exact last deployed artifact. No new deployment is made
+for an unchanged partial result. If that immutable artifact expired, a full build
+is required. Recovery of a publisher's access or indexing of all future releases
+is not guaranteed by a successful Pages deployment.

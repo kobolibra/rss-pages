@@ -14,7 +14,6 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 FEEDS = {
     "pantheonmacro.xml": "https://politepaul.com/fd/ziIC6ajh5OfD.xml",
     "trivium_finance_regs.xml": "https://finance.triviumchina.com/feed",
-    "barclays_weekly_insights.xml": "https://fetchrss.com/feed/1sjHuC3vADGU1vGC1u3opETq.rss",
 }
 
 HEADERS = {

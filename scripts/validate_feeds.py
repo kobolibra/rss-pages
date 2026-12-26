@@ -158,7 +158,9 @@ if citadel_path.exists():
     if not citadel_local_path.exists():
         fail(f'Citadel local item page missing: {citadel_local_path}')
     citadel_page_text = strip_html(citadel_local_path.read_text(encoding='utf-8'))
-    if len(citadel_page_text) < 800:
+    from rss_reconcile import valid_card
+    explicit_card = valid_card(citadel_local_path.read_text(encoding='utf-8'), citadel.findtext('title') or '')
+    if not explicit_card and len(citadel_page_text) < 800:
         fail(f'Citadel local item page unexpectedly short: {len(citadel_page_text)} chars')
 
 print('VALIDATION OK')
